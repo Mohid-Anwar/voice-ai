@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aria — Voice AI</title>
+  <title>Riyadh Plants — Website Assistant</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap"
@@ -576,6 +576,90 @@
       height: 3px;
       opacity: 0.3;
     }
+
+    /* ── Redirect confirmation card ── */
+    .redirect-card {
+      margin-top: 8px;
+      padding: 12px 16px;
+      background: rgba(201, 169, 110, 0.06);
+      border: 1px solid rgba(201, 169, 110, 0.2);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .redirect-card .redirect-label {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+
+    .redirect-card .redirect-url {
+      font-size: 13px;
+      color: var(--accent);
+      word-break: break-all;
+    }
+
+    .redirect-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .redirect-actions button {
+      padding: 6px 18px;
+      border-radius: 8px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 12px;
+      cursor: pointer;
+      border: 1px solid var(--border2);
+      transition: all 0.2s;
+    }
+
+    .btn-confirm {
+      background: rgba(110, 201, 122, 0.12);
+      border-color: rgba(110, 201, 122, 0.3) !important;
+      color: var(--green);
+    }
+
+    .btn-confirm:hover {
+      background: rgba(110, 201, 122, 0.22);
+    }
+
+    .btn-decline {
+      background: transparent;
+      color: var(--muted);
+    }
+
+    .btn-decline:hover {
+      color: var(--text);
+      border-color: var(--border2);
+    }
+
+    /* ── Quick-reply options ── */
+    .options-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .option-btn {
+      padding: 6px 14px;
+      border-radius: 20px;
+      background: rgba(201, 169, 110, 0.08);
+      border: 1px solid rgba(201, 169, 110, 0.2);
+      color: var(--accent);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .option-btn:hover {
+      background: rgba(201, 169, 110, 0.18);
+    }
   </style>
 </head>
 
@@ -585,8 +669,8 @@
     <!-- ── Sidebar ── -->
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-name">ARIA STARK</div>
-        <div class="brand-sub">Voice Intelligence</div>
+        <div class="brand-name">RIYADH PLANTS</div>
+        <div class="brand-sub">Website Assistant</div>
       </div>
 
       <div class="orb-wrap">
@@ -720,12 +804,9 @@
 
       rec.onerror = (e) => {
         console.error('Speech error:', e.error);
-        // Ignore transient errors, don't kill the session
       };
 
       rec.onend = () => {
-        // Chrome may stop continuous recognition randomly.
-        // If user hasn't tapped stop, just restart silently.
         if (isListening) {
           try { rec.start(); } catch (e) { }
         }
@@ -738,7 +819,6 @@
     function toggleMic() {
       if (isProcessing) return;
       if (isListening) {
-        // Grab finalized + whatever interim text was in progress
         const msg = (pendingTranscript + currentInterim).trim();
         stopMic();
         if (msg) {
@@ -770,7 +850,7 @@
     }
 
     function stopMic() {
-      isListening = false; // Set BEFORE stopping so onend doesn't restart
+      isListening = false;
       if (recognition) {
         try { recognition.stop(); } catch (e) { }
       }
@@ -788,21 +868,17 @@
       sendMessage(msg);
     }
 
-    // ── Core send/receive ───────────────────────────────────────────────────────
+    // ── Core send/receive — action-based response handling ──────────────────────
     async function sendMessage(userMsg) {
       if (!userMsg || isProcessing) return;
       isProcessing = true;
 
-      // Stop any playing audio
       if (currentAudio) { currentAudio.pause(); currentAudio = null; }
 
-      // Hide empty state
       empty.style.display = 'none';
 
-      // Add user bubble
       appendBubble('user', 'You', userMsg);
 
-      // Add thinking indicator
       const thinkingId = appendThinking();
       setOrbState('thinking');
 
@@ -820,18 +896,11 @@
 
         if (data.error) throw new Error(data.error);
 
-        // Update stats
         document.getElementById('statExchanges').textContent = `${data.historyLength} / 10`;
         document.getElementById('statTone').textContent = data.tone || 'neutral';
-        transcriptText.textContent = data.text;
+        transcriptText.textContent = data.displayText || data.text || '';
 
-        // Add Aria bubble
-        appendBubble('aria', 'Aria', data.text, data.tone);
-
-        // Play audio
-        if (data.audioBase64) {
-          await playAudio(data.audioBase64);
-        }
+        handleAction(data);
 
       } catch (err) {
         removeThinking(thinkingId);
@@ -843,6 +912,102 @@
         setOrbState('idle');
         transcriptText.classList.remove('active');
       }
+    }
+
+    // ── Handle structured action responses ──────────────────────────────────────
+    function handleAction(data) {
+      const text = data.displayText || data.text || '';
+      const action = data.action || 'answer';
+
+      switch (action) {
+        case 'redirect': {
+          const bubble = appendBubble('aria', 'Aria', text, data.tone);
+          if (data.redirectUrl) {
+            appendRedirectCard(bubble, data.redirectUrl, data.redirectLabel || data.redirectUrl);
+          }
+          break;
+        }
+
+        case 'clarify': {
+          appendBubble('aria', 'Aria', text, data.tone);
+          if (data.options && data.options.length > 0) {
+            appendOptions(data.options);
+          }
+          break;
+        }
+
+        case 'answer':
+        default: {
+          appendBubble('aria', 'Aria', text, data.tone);
+          // If the response includes a redirect URL as a suggestion, show it
+          if (data.redirectUrl) {
+            const lastMsg = feed.querySelector('.msg.aria:last-child');
+            if (lastMsg) {
+              appendRedirectCard(lastMsg, data.redirectUrl, data.redirectLabel || 'View page');
+            }
+          }
+          if (data.options && data.options.length > 0) {
+            appendOptions(data.options);
+          }
+          break;
+        }
+      }
+
+      // Play audio for ALL action types
+      if (data.audioBase64) {
+        playAudio(data.audioBase64);
+      }
+    }
+
+    // ── Redirect confirmation card ──────────────────────────────────────────────
+    function appendRedirectCard(parentBubble, url, label) {
+      const card = document.createElement('div');
+      card.className = 'redirect-card';
+      card.innerHTML = `
+        <span class="redirect-label">Shall I take you there?</span>
+        <span class="redirect-url">${escHtml(label)}</span>
+        <div class="redirect-actions">
+          <button class="btn-confirm" onclick="confirmRedirect('${escAttr(url)}')">Yes, go</button>
+          <button class="btn-decline" onclick="declineRedirect(this)">No thanks</button>
+        </div>
+      `;
+      const body = parentBubble.querySelector('.msg-body');
+      if (body) {
+        body.appendChild(card);
+      } else {
+        feed.appendChild(card);
+      }
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function confirmRedirect(url) {
+      window.open(url, '_blank', 'noopener');
+    }
+
+    function declineRedirect(btn) {
+      const card = btn.closest('.redirect-card');
+      if (card) {
+        card.innerHTML = '<span class="redirect-label" style="color:var(--muted)">No problem — let me know if you need anything else.</span>';
+      }
+    }
+
+    // ── Quick-reply options ─────────────────────────────────────────────────────
+    function appendOptions(options) {
+      const row = document.createElement('div');
+      row.className = 'options-row';
+      options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'option-btn';
+        btn.textContent = opt;
+        btn.onclick = () => {
+          // Remove the options row once clicked
+          row.remove();
+          sendMessage(opt);
+        };
+        row.appendChild(btn);
+      });
+      feed.appendChild(row);
+      feed.scrollTop = feed.scrollHeight;
     }
 
     // ── Audio playback ──────────────────────────────────────────────────────────
@@ -876,7 +1041,7 @@
       const msg = document.createElement('div');
       msg.className = `msg ${type}`;
       msg.innerHTML = `
-        <div class="msg-avatar">${type === 'aria' ? 'A' : 'U'}</div>
+        <div class="msg-avatar">${type === 'aria' ? '🌿' : 'U'}</div>
         <div class="msg-body">
           <span class="msg-name">${name}${tone ? ` <span class="msg-tone">· ${tone}</span>` : ''}</span>
           <div class="msg-bubble">${escHtml(text)}</div>
@@ -893,7 +1058,7 @@
       el.className = 'msg aria';
       el.id = id;
       el.innerHTML = `
-        <div class="msg-avatar">A</div>
+        <div class="msg-avatar">🌿</div>
         <div class="msg-body">
           <span class="msg-name">Aria</span>
           <div class="msg-bubble" style="color: var(--muted); font-style: italic;">thinking...</div>
@@ -952,9 +1117,13 @@
       transcriptText.textContent = 'Listening transcript will appear here...';
     }
 
-    // ── Escape HTML ─────────────────────────────────────────────────────────────
+    // ── Escape helpers ──────────────────────────────────────────────────────────
     function escHtml(str) {
       return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function escAttr(str) {
+      return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
     }
 
     // ── Keyboard shortcut: Space to toggle mic ──────────────────────────────────
@@ -963,6 +1132,35 @@
         e.preventDefault();
         toggleMic();
       }
+    });
+
+    // ── Auto-greeting on page load ──────────────────────────────────────────────
+    async function sendGreeting() {
+      try {
+        const res = await fetch('/api/greeting', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId })
+        });
+        const data = await res.json();
+        if (data.error) return;
+
+        empty.style.display = 'none';
+        const text = data.displayText || data.text || '';
+        appendBubble('aria', 'Aria', text, data.tone);
+
+        if (data.audioBase64) {
+          // Try to autoplay; browser may block without prior interaction
+          playAudio(data.audioBase64).catch(() => {});
+        }
+      } catch (err) {
+        console.error('Greeting failed:', err);
+      }
+    }
+
+    // Fire greeting on load
+    window.addEventListener('DOMContentLoaded', () => {
+      sendGreeting();
     });
   </script>
 </body>
